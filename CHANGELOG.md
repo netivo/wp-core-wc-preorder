@@ -1,5 +1,15 @@
 # Changelog
 
+## Version 1.6.0
+
+- Added "Ponowna dostawa" (restock) option for products that were sold before and are back on order: a second checkbox in the product options, mutually exclusive with "Przedsprzedaż" (when both are checked, preorder wins)
+- Added restock text in the product title (setting `nt_restock_text`, default `[PONOWNA DOSTAWA]`, same position as the preorder text)
+- Added expected delivery date (`_nt_restock_date`, hidden once it passes) and a note (`_nt_restock_note`) shown on the product page
+- Added setting `nt_restock_auto_end` (default on): the restock marking ends by itself once the product is back in stock
+- Added admin warning on the product edit screen and a notice with a filter on the product list (`?nt_restock_ended=1`) for restocks that already ended
+- Added "Ponowna dostawa" column in the product import/export
+- Added `Product::is_restock_active()` and `Product::is_restock_ended()` helpers for the theme
+
 ## Version 1.5.1
 
 - Fixed the release date on the product page being altered by machine translation (e.g. GTranslate showed a wrong date in DE/FR); the date is now wrapped in `<time class="notranslate" translate="no">`

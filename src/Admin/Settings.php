@@ -3,6 +3,7 @@
 namespace Netivo\Module\WooCommerce\ProductPreorder\Admin;
 
 use Netivo\Module\WooCommerce\ProductPreorder\Module;
+use Netivo\Module\WooCommerce\ProductPreorder\Product as PreorderProduct;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	header( 'HTTP/1.0 403 Forbidden' );
@@ -97,6 +98,35 @@ class Settings {
 		$settings[] = array(
 			'type' => 'sectionend',
 			'id'   => 'nt_preorder_settings'
+		);
+
+		$settings[] = array(
+			'name' => __( 'Ponowna dostawa', 'netivo' ),
+			'type' => 'title',
+			'desc' => __( 'Oznaczenie produktów, które były już w sprzedaży i wracają do oferty. Pozycja tekstu jest taka sama jak przy przedsprzedaży.', 'netivo' ),
+			'id'   => 'nt_restock_settings'
+		);
+
+		$settings[] = array(
+			'title'    => __( 'Tekst ponownej dostawy', 'netivo' ),
+			'id'       => 'nt_restock_text',
+			'type'     => 'text',
+			'default'  => PreorderProduct::DEFAULT_RESTOCK_TEXT,
+			'desc'     => __( 'Tekst wyświetlany przy tytule produktu z zaznaczoną ponowną dostawą', 'netivo' ),
+			'desc_tip' => true
+		);
+
+		$settings[] = array(
+			'title'   => __( 'Automatyczne zakończenie', 'netivo' ),
+			'id'      => 'nt_restock_auto_end',
+			'type'    => 'checkbox',
+			'default' => 'yes',
+			'desc'    => __( 'Przestań oznaczać produkt jako ponowna dostawa, gdy wróci na stan (status „W magazynie”)', 'netivo' ),
+		);
+
+		$settings[] = array(
+			'type' => 'sectionend',
+			'id'   => 'nt_restock_settings'
 		);
 
 		return $settings;
