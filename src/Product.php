@@ -16,7 +16,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 class Product {
 
+	public const DEFAULT_RESTOCK_TEXT = '[PONOWNA DOSTAWA]';
+
 	private string $text;
+	private string $restock_text;
 	private string $position;
 
 	/**
@@ -25,8 +28,9 @@ class Product {
 	 * Initializes filters and actions.
 	 */
 	public function __construct() {
-		$this->text     = get_option( 'nt_preorder_text', '[PREORDER]' );
-		$this->position = get_option( 'nt_preorder_position', 'before' );
+		$this->text         = get_option( 'nt_preorder_text', '[PREORDER]' );
+		$this->restock_text = get_option( 'nt_restock_text', self::DEFAULT_RESTOCK_TEXT );
+		$this->position     = get_option( 'nt_preorder_position', 'before' );
 		$this->init_filters();
 		$this->init_actions();
 	}
@@ -52,6 +56,7 @@ class Product {
 	 */
 	protected function init_actions(): void {
 		add_action( 'woocommerce_single_product_summary', [ $this, 'render_preorder_date' ], 9 );
+		add_action( 'woocommerce_single_product_summary', [ $this, 'render_restock_info' ], 9 );
 	}
 
 	/**
@@ -79,18 +84,22 @@ class Product {
 			return $title;
 		}
 
-		if ( ! $this->should_show_preorder_title( $post_id ) ) {
+		if ( $this->should_show_preorder_title( $post_id ) ) {
+			$text = $this->text;
+		} elseif ( self::is_restock_active( $post_id, is_a( $post, 'WC_Product' ) ? $post : null ) ) {
+			$text = $this->restock_text;
+		} else {
 			return $title;
 		}
 
-		if ( str_contains( $title, $this->text ) ) {
+		if ( '' === trim( $text ) || str_contains( $title, $text ) ) {
 			return $title;
 		}
 
 		if ( $this->position === 'before' ) {
-			$title = $this->text . ' ' . $title;
+			$title = $text . ' ' . $title;
 		} else if ( $this->position === 'after' ) {
-			$title = $title . ' ' . $this->text;
+			$title = $title . ' ' . $text;
 		}
 
 		return $title;
@@ -175,6 +184,44 @@ class Product {
 	}
 
 	/**
+	 * Renders the expected delivery date and the note of a product that is back on order
+	 * ("Ponowna dostawa") on the single product page.
+	 *
+	 * @return void
+	 */
+	public function render_restock_info(): void {
+		$post_id = (int) get_the_ID();
+
+		if ( empty( $post_id ) || ! self::is_restock_active( $post_id ) ) {
+			return;
+		}
+
+		$restock_date = (string) get_post_meta( $post_id, '_nt_restock_date', true );
+		$restock_note = trim( (string) get_post_meta( $post_id, '_nt_restock_note', true ) );
+		$show_date    = self::is_valid_date( $restock_date ) && $restock_date >= self::get_today();
+
+		if ( ! $show_date && '' === $restock_note ) {
+			return;
+		}
+
+		echo '<div class="nt-restock-info">';
+
+		if ( $show_date ) {
+			// Keep the date out of machine translation (e.g. GTranslate), which otherwise reformats or alters it.
+			echo '<p class="nt-restock-date">'
+			     . esc_html__( 'Przewidywana dostawa: ', 'netivo' )
+			     . '<time class="notranslate" translate="no" datetime="' . esc_attr( $restock_date ) . '">' . esc_html( $restock_date ) . '</time>'
+			     . '</p>';
+		}
+
+		if ( '' !== $restock_note ) {
+			echo '<p class="nt-restock-note">' . nl2br( esc_html( $restock_note ) ) . '</p>';
+		}
+
+		echo '</div>';
+	}
+
+	/**
 	 * Checks if the preorder title should be shown based on the release date.
 	 *
 	 * @param int $post_id The ID of the post.
@@ -218,6 +265,84 @@ class Product {
 		}
 
 		return self::is_release_date_reached( $post_id );
+	}
+
+	/**
+	 * Single source of truth for "is this product currently presented as back on order"
+	 * ("Ponowna dostawa").
+	 *
+	 * The product is back on order when its checkbox is checked, it is not a preorder at
+	 * the same time (preorder always wins) and - when the "end automatically" setting is
+	 * on - it is not back in stock yet. The expected delivery date is informational only
+	 * and never ends the restock.
+	 *
+	 * @param int $post_id The ID of the post.
+	 * @param \WC_Product|null $product Optional product object, saves loading it again.
+	 *
+	 * @return bool
+	 */
+	public static function is_restock_active( int $post_id, ?\WC_Product $product = null ): bool {
+		if ( get_post_meta( $post_id, '_nt_restock', true ) !== 'yes' ) {
+			return false;
+		}
+
+		if ( get_post_meta( $post_id, '_nt_preorder', true ) === 'yes' ) {
+			return false;
+		}
+
+		return ! ( self::is_restock_auto_end_enabled() && self::is_back_in_stock( $post_id, $product ) );
+	}
+
+	/**
+	 * Checks if the product still has the restock checkbox checked, but is back in stock,
+	 * so the shop no longer shows it as back on order.
+	 *
+	 * @param int $post_id The ID of the post.
+	 * @param \WC_Product|null $product Optional product object, saves loading it again.
+	 *
+	 * @return bool
+	 */
+	public static function is_restock_ended( int $post_id, ?\WC_Product $product = null ): bool {
+		if ( get_post_meta( $post_id, '_nt_restock', true ) !== 'yes' ) {
+			return false;
+		}
+
+		if ( get_post_meta( $post_id, '_nt_preorder', true ) === 'yes' ) {
+			return false;
+		}
+
+		return self::is_restock_auto_end_enabled() && self::is_back_in_stock( $post_id, $product );
+	}
+
+	/**
+	 * Whether the restock marking ends by itself once the product is back in stock.
+	 *
+	 * @return bool
+	 */
+	public static function is_restock_auto_end_enabled(): bool {
+		return get_option( 'nt_restock_auto_end', 'yes' ) !== 'no';
+	}
+
+	/**
+	 * Checks if the product is back in stock. WooCommerce sets the "instock" status only
+	 * when there is real stock (a product sold on backorder is "onbackorder"), and for a
+	 * variable product the parent is "instock" as soon as any of its variations is.
+	 *
+	 * @param int $post_id The ID of the post.
+	 * @param \WC_Product|null $product Optional product object, saves loading it again.
+	 *
+	 * @return bool
+	 */
+	protected static function is_back_in_stock( int $post_id, ?\WC_Product $product = null ): bool {
+		if ( null === $product || $product->get_id() !== $post_id ) {
+			$product = function_exists( 'wc_get_product' ) ? wc_get_product( $post_id ) : null;
+		}
+
+		if ( ! $product instanceof \WC_Product ) {
+			return false;
+		}
+
+		return 'instock' === $product->get_stock_status();
 	}
 
 	/**

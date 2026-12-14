@@ -95,12 +95,51 @@ if ( ! function_exists( 'get_option' ) ) {
 	}
 }
 
+if ( ! function_exists( 'esc_attr__' ) ) {
+	function esc_attr__( $text, $domain = 'default' ) {
+		return esc_attr( __( $text, $domain ) );
+	}
+}
+
+if ( ! function_exists( 'esc_textarea' ) ) {
+	function esc_textarea( $text ) {
+		return htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' );
+	}
+}
+
+if ( ! function_exists( 'sanitize_textarea_field' ) ) {
+	function sanitize_textarea_field( $str ) {
+		return trim( strip_tags( (string) $str ) );
+	}
+}
+
+if ( ! function_exists( 'wc_get_product' ) ) {
+	function wc_get_product( $product_id ) {
+		return $GLOBALS['wc_get_product_return'] ?? false;
+	}
+}
+
 if ( ! class_exists( 'WC_Product' ) ) {
 	class WC_Product {
+		public function __construct( private int $id = 0, private string $stock_status = 'instock' ) {
+		}
+
+		public function get_id() {
+			return $this->id;
+		}
+
+		public function get_stock_status() {
+			return $this->stock_status;
+		}
+
 		public function update_meta_data( $key, $value ) {
 		}
 
 		public function delete_meta_data( $key ) {
+		}
+
+		public function get_meta( $key, $single = true, $context = 'view' ) {
+			return '';
 		}
 	}
 }
