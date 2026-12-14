@@ -13,5 +13,6 @@ class Panel {
 		new Product();
 		new Importer();
 		new ExpiredPreorders();
+		new EndedRestocks();
 	}
 }
