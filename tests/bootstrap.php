@@ -51,7 +51,19 @@ if ( ! function_exists( 'get_the_ID' ) ) {
 
 if ( ! function_exists( 'is_admin' ) ) {
 	function is_admin() {
-		return false;
+		return $GLOBALS['is_admin_return'] ?? false;
+	}
+}
+
+if ( ! function_exists( 'wp_doing_ajax' ) ) {
+	function wp_doing_ajax() {
+		return $GLOBALS['wp_doing_ajax_return'] ?? false;
+	}
+}
+
+if ( ! function_exists( 'apply_filters' ) ) {
+	function apply_filters( $tag, $value, ...$args ) {
+		return $value;
 	}
 }
 
@@ -121,15 +133,29 @@ if ( ! function_exists( 'wc_get_product' ) ) {
 
 if ( ! class_exists( 'WC_Product' ) ) {
 	class WC_Product {
-		public function __construct( private int $id = 0, private string $stock_status = 'instock' ) {
+		public int $validated = 0;
+
+		public function __construct( private int $id = 0, private string $stock_status = 'instock', private string $type = 'simple', private int $parent_id = 0 ) {
 		}
 
 		public function get_id() {
 			return $this->id;
 		}
 
-		public function get_stock_status() {
+		public function get_parent_id() {
+			return $this->parent_id;
+		}
+
+		public function is_type( $type ) {
+			return $this->type === $type;
+		}
+
+		public function get_stock_status( $context = 'view' ) {
 			return $this->stock_status;
+		}
+
+		public function validate_props() {
+			$this->validated ++;
 		}
 
 		public function update_meta_data( $key, $value ) {

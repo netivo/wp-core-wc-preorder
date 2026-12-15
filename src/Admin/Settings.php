@@ -117,14 +117,6 @@ class Settings {
 		);
 
 		$settings[] = array(
-			'title'   => __( 'Automatyczne zakończenie', 'netivo' ),
-			'id'      => 'nt_restock_auto_end',
-			'type'    => 'checkbox',
-			'default' => 'yes',
-			'desc'    => __( 'Przestań oznaczać produkt jako ponowna dostawa, gdy wróci na stan (status „W magazynie”)', 'netivo' ),
-		);
-
-		$settings[] = array(
 			'type' => 'sectionend',
 			'id'   => 'nt_restock_settings'
 		);

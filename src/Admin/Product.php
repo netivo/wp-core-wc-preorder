@@ -85,12 +85,6 @@ class Product {
 					<textarea class="short" name="_nt_restock_note" id="_nt_restock_note" rows="3" placeholder="' . esc_attr__( 'np. Produkt wraca do oferty, wysyłka zaraz po dostawie.', 'netivo' ) . '">' . esc_textarea( $restock_note ) . '</textarea>
 				</p>';
 
-		if ( PreorderProduct::is_restock_ended( $post_id ) ) {
-			echo '<p class="form-field nt-restock-ended" style="color:#d63638;">'
-			     . esc_html__( 'Produkt jest już na stanie – sklep nie oznacza go jako ponowna dostawa (brak dopisku w tytule, daty i notatki), mimo że opcja „Ponowna dostawa” jest zaznaczona.', 'netivo' )
-			     . '</p>';
-		}
-
 		echo '</div>';
 	}
 
