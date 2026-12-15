@@ -23,6 +23,14 @@ class Product {
 	private string $position;
 
 	/**
+	 * How many product saves are running. While one runs, the backorder filters leave
+	 * the product's real stock values alone, so they never end up in the database.
+	 *
+	 * @var int
+	 */
+	protected static int $saves_running = 0;
+
+	/**
 	 * Product constructor.
 	 *
 	 * Initializes filters and actions.
@@ -47,6 +55,14 @@ class Product {
 		add_filter( 'woocommerce_product_get_name', [ $this, 'nt_preorder_title' ], 10, 2 );
 		add_filter( 'woocommerce_product_variation_get_name', [ $this, 'nt_preorder_title' ], 10, 2 );
 		add_filter( 'posts_clauses', [ $this, 'modify_preorder_posts_clauses' ], 10, 2 );
+
+		// Preorder and restock products are sold on backorder: no stock, backorders allowed.
+		foreach ( [ 'product', 'product_variation' ] as $type ) {
+			add_filter( "woocommerce_{$type}_get_stock_quantity", [ $this, 'filter_stock_quantity' ], 10, 2 );
+			add_filter( "woocommerce_{$type}_get_backorders", [ $this, 'filter_backorders' ], 10, 2 );
+			add_filter( "woocommerce_{$type}_get_stock_status", [ $this, 'filter_stock_status' ], 10, 2 );
+		}
+		add_filter( 'woocommerce_product_backorders_allowed', [ $this, 'filter_backorders_allowed' ], 10, 3 );
 	}
 
 	/**
@@ -57,6 +73,132 @@ class Product {
 	protected function init_actions(): void {
 		add_action( 'woocommerce_single_product_summary', [ $this, 'render_preorder_date' ], 9 );
 		add_action( 'woocommerce_single_product_summary', [ $this, 'render_restock_info' ], 9 );
+		foreach ( [ 'product', 'product_variation' ] as $type ) {
+			add_action( "woocommerce_before_{$type}_object_save", [ $this, 'start_product_save' ], 1 );
+			add_action( "woocommerce_after_{$type}_object_save", [ $this, 'end_product_save' ], PHP_INT_MAX );
+		}
+	}
+
+	/**
+	 * Whether the product is sold on backorder because it is a preorder or back on order
+	 * ("Ponowna dostawa"). A variation follows its parent product.
+	 *
+	 * Only on the shop side: the admin keeps seeing (and saving) the real stock values.
+	 *
+	 * @param mixed $product The product.
+	 *
+	 * @return bool
+	 */
+	public static function is_sold_on_backorder( mixed $product ): bool {
+		if ( self::$saves_running > 0 || ! $product instanceof \WC_Product ) {
+			return false;
+		}
+
+		if ( is_admin() && ! wp_doing_ajax() ) {
+			return false;
+		}
+
+		$post_id = (int) ( $product->is_type( 'variation' ) ? $product->get_parent_id() : $product->get_id() );
+
+		if ( empty( $post_id ) ) {
+			return false;
+		}
+
+		$result = self::is_preorder_active( $post_id ) || self::is_restock_active( $post_id );
+
+		/**
+		 * Filters whether a preorder or restock product is sold on backorder
+		 * (stock quantity 0, backorders allowed).
+		 *
+		 * @param bool $result Whether the product is sold on backorder.
+		 * @param \WC_Product $product The product.
+		 */
+		return (bool) apply_filters( 'nt_preorder_sold_on_backorder', $result, $product );
+	}
+
+	/**
+	 * Returns 0 as the stock quantity of a preorder or restock product.
+	 *
+	 * @param mixed $quantity The stock quantity.
+	 * @param mixed $product The product.
+	 *
+	 * @return mixed
+	 */
+	public function filter_stock_quantity( mixed $quantity, mixed $product ): mixed {
+		return self::is_sold_on_backorder( $product ) ? 0 : $quantity;
+	}
+
+	/**
+	 * Allows backorders for a preorder or restock product. A product set to "notify"
+	 * keeps notifying the customer.
+	 *
+	 * @param mixed $backorders The backorders setting: no, notify or yes.
+	 * @param mixed $product The product.
+	 *
+	 * @return mixed
+	 */
+	public function filter_backorders( mixed $backorders, mixed $product ): mixed {
+		if ( 'notify' === $backorders || ! self::is_sold_on_backorder( $product ) ) {
+			return $backorders;
+		}
+
+		return 'yes';
+	}
+
+	/**
+	 * Returns true for backorders allowed of a preorder or restock product.
+	 *
+	 * @param mixed $allowed Whether backorders are allowed.
+	 * @param mixed $product_id The product ID.
+	 * @param mixed $product The product.
+	 *
+	 * @return bool
+	 */
+	public function filter_backorders_allowed( mixed $allowed, mixed $product_id = 0, mixed $product = null ): bool {
+		return self::is_sold_on_backorder( $product ) || (bool) $allowed;
+	}
+
+	/**
+	 * Shows a preorder or restock product as on backorder, so it can be added to the cart
+	 * even when it is out of stock.
+	 *
+	 * @param mixed $status The stock status.
+	 * @param mixed $product The product.
+	 *
+	 * @return mixed
+	 */
+	public function filter_stock_status( mixed $status, mixed $product ): mixed {
+		return self::is_sold_on_backorder( $product ) ? 'onbackorder' : $status;
+	}
+
+	/**
+	 * Starts a product save: from here on the backorder filters are off, so the data store
+	 * saves the real values (stock status, the "outofstock" visibility term).
+	 *
+	 * WC_Product::save() has already worked out the stock status from the stock quantity
+	 * and the backorders through the filtered getters, so work it out again from the real
+	 * ones: a preorder or restock product with stock must still be saved as "instock", so
+	 * it is right again once the preorder or restock ends.
+	 *
+	 * @param mixed $product The product being saved.
+	 *
+	 * @return void
+	 */
+	public function start_product_save( mixed $product ): void {
+		self::$saves_running ++;
+
+		if ( $product instanceof \WC_Product ) {
+			$product->validate_props();
+		}
+	}
+
+	/**
+	 * Ends a product save started in start_product_save().
+	 *
+	 * @return void
+	 */
+	public function end_product_save(): void {
+		self::$saves_running = max( 0, self::$saves_running - 1 );
 	}
 
 	/**
@@ -271,13 +413,13 @@ class Product {
 	 * Single source of truth for "is this product currently presented as back on order"
 	 * ("Ponowna dostawa").
 	 *
-	 * The product is back on order when its checkbox is checked, it is not a preorder at
-	 * the same time (preorder always wins) and - when the "end automatically" setting is
-	 * on - it is not back in stock yet. The expected delivery date is informational only
-	 * and never ends the restock.
+	 * The product is back on order when its checkbox is checked and it is not a preorder
+	 * at the same time (preorder always wins), whatever its stock: the shop sells it on
+	 * backorder until the checkbox is cleared. The expected delivery date is informational
+	 * only and never ends the restock.
 	 *
 	 * @param int $post_id The ID of the post.
-	 * @param \WC_Product|null $product Optional product object, saves loading it again.
+	 * @param \WC_Product|null $product Not used, kept for the theme's calls.
 	 *
 	 * @return bool
 	 */
@@ -286,63 +428,7 @@ class Product {
 			return false;
 		}
 
-		if ( get_post_meta( $post_id, '_nt_preorder', true ) === 'yes' ) {
-			return false;
-		}
-
-		return ! ( self::is_restock_auto_end_enabled() && self::is_back_in_stock( $post_id, $product ) );
-	}
-
-	/**
-	 * Checks if the product still has the restock checkbox checked, but is back in stock,
-	 * so the shop no longer shows it as back on order.
-	 *
-	 * @param int $post_id The ID of the post.
-	 * @param \WC_Product|null $product Optional product object, saves loading it again.
-	 *
-	 * @return bool
-	 */
-	public static function is_restock_ended( int $post_id, ?\WC_Product $product = null ): bool {
-		if ( get_post_meta( $post_id, '_nt_restock', true ) !== 'yes' ) {
-			return false;
-		}
-
-		if ( get_post_meta( $post_id, '_nt_preorder', true ) === 'yes' ) {
-			return false;
-		}
-
-		return self::is_restock_auto_end_enabled() && self::is_back_in_stock( $post_id, $product );
-	}
-
-	/**
-	 * Whether the restock marking ends by itself once the product is back in stock.
-	 *
-	 * @return bool
-	 */
-	public static function is_restock_auto_end_enabled(): bool {
-		return get_option( 'nt_restock_auto_end', 'yes' ) !== 'no';
-	}
-
-	/**
-	 * Checks if the product is back in stock. WooCommerce sets the "instock" status only
-	 * when there is real stock (a product sold on backorder is "onbackorder"), and for a
-	 * variable product the parent is "instock" as soon as any of its variations is.
-	 *
-	 * @param int $post_id The ID of the post.
-	 * @param \WC_Product|null $product Optional product object, saves loading it again.
-	 *
-	 * @return bool
-	 */
-	protected static function is_back_in_stock( int $post_id, ?\WC_Product $product = null ): bool {
-		if ( null === $product || $product->get_id() !== $post_id ) {
-			$product = function_exists( 'wc_get_product' ) ? wc_get_product( $post_id ) : null;
-		}
-
-		if ( ! $product instanceof \WC_Product ) {
-			return false;
-		}
-
-		return 'instock' === $product->get_stock_status();
+		return get_post_meta( $post_id, '_nt_preorder', true ) !== 'yes';
 	}
 
 	/**
