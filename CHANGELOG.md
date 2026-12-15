@@ -1,5 +1,13 @@
 # Changelog
 
+## Version 1.6.1
+
+- Preorder and restock ("Ponowna dostawa") products are now sold on backorder in the shop: through filters, their stock quantity is 0, backorders are allowed (`yes`, a product set to `notify` keeps it) and their stock status is `onbackorder`, so they can be added to the cart even when out of stock. A variation follows its parent product
+- A restock product stays "Ponowna dostawa" whatever its stock, also with positive stock, until its checkbox is cleared
+- Removed the automatic end of a restock once the product is back in stock: the `nt_restock_auto_end` setting, the warning on the product edit screen, the "ended restocks" notice and filter on the product list (`?nt_restock_ended=1`) and the `Product::is_restock_ended()` helper
+- The filters apply on the shop side only (not in the admin, except AJAX) and never while a product is saved, so the real stock values are what is stored
+- Added filter `nt_preorder_sold_on_backorder` and `Product::is_sold_on_backorder()` helper
+
 ## Version 1.6.0
 
 - Added "Ponowna dostawa" (restock) option for products that were sold before and are back on order: a second checkbox in the product options, mutually exclusive with "Przedsprzedaż" (when both are checked, preorder wins)

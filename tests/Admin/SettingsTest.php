@@ -35,7 +35,7 @@ class SettingsTest extends TestCase {
 		$result = $settings->filter_woocommerce_get_settings_for_section( $original_settings, '_nt_manage_preorder' );
 
 		$this->assertNotEquals( $original_settings, $result );
-		$this->assertCount( 9, $result );
+		$this->assertCount( 8, $result );
 		$this->assertEquals( 'nt_preorder_settings', $result[0]['id'] );
 		$this->assertEquals( 'nt_preorder_text', $result[1]['id'] );
 		$this->assertEquals( 'nt_preorder_position', $result[2]['id'] );
@@ -43,7 +43,6 @@ class SettingsTest extends TestCase {
 		$this->assertEquals( 'nt_restock_settings', $result[5]['id'] );
 		$this->assertEquals( 'nt_restock_text', $result[6]['id'] );
 		$this->assertEquals( '[PONOWNA DOSTAWA]', $result[6]['default'] );
-		$this->assertEquals( 'nt_restock_auto_end', $result[7]['id'] );
-		$this->assertEquals( 'yes', $result[7]['default'] );
+		$this->assertEquals( 'nt_restock_settings', $result[7]['id'] );
 	}
 }
